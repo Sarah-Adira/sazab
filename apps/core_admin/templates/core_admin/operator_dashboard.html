@@ -1,0 +1,201 @@
+{% extends 'core_admin/operator_base.html' %}
+{% block content %}
+
+<style>
+    .form-container { max-width: 800px; margin: 0 auto; }
+    .form-card { background: white; border-radius: 20px; padding: 24px; margin-bottom: 24px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #374151; }
+    .form-control { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; }
+    .btn-submit { background: #10b981; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; }
+    .btn-submit:hover { background: #059669; }
+    .location-btn { background: #2a5298; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; margin-bottom: 10px; }
+    .location-btn:hover { background: #1e3c72; }
+    .coordinates { background: #f3f4f6; padding: 10px; border-radius: 8px; margin: 10px 0; font-family: monospace; }
+    .features-list { margin-top: 30px; }
+    .feature-item { background: #f9fafb; padding: 15px; border-radius: 10px; margin-bottom: 10px; border-right: 3px solid #2a5298; }
+    .status-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+    .status-submitted { background: #dbeafe; color: #1e40af; }
+    .status-approved { background: #d1fae5; color: #065f46; }
+    .status-rejected { background: #fee2e2; color: #991b1b; }
+    .help-text { font-size: 12px; color: #6b7280; margin-top: 4px; display: block; }
+</style>
+
+<div class="form-container">
+    <div class="form-card">
+        <h2>📍 ثبت قطعه جدید</h2>
+
+        <div style="background: #eff6ff; padding: 12px; border-radius: 8px; margin-bottom: 20px; border-right: 3px solid #3b82f6;">
+            <span style="font-size: 14px;">ℹ️ برای ثبت موقعیت مکانی، روی دکمه "دریافت موقعیت فعلی" کلیک کنید</span>
+        </div>
+
+        <form method="post" enctype="multipart/form-data" id="featureForm">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label>نام پروژه <span style="color: #ef4444;">*</span></label>
+                <select name="project" class="form-control" required>
+                    <option value="">-- انتخاب پروژه --</option>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}">
+                        {{ project.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="help-text">لطفاً یک پروژه را انتخاب کنید</small>
+            </div>
+
+            <div class="form-group">
+                <label>موقعیت مکانی <span style="color: #ef4444;">*</span></label>
+                <button type="button" class="location-btn" onclick="getLocation()">📍 دریافت موقعیت فعلی</button>
+                <div class="coordinates" id="coordinatesDisplay">هنوز موقعیتی انتخاب نشده</div>
+                <input type="hidden" name="latitude" id="latitude" required>
+                <input type="hidden" name="longitude" id="longitude" required>
+                <small class="help-text">پس از کلیک روی دکمه، موقعیت شما به صورت خودکار ثبت می‌شود</small>
+            </div>
+
+            <div class="form-group">
+                <label>کاربری اراضی</label>
+                <select name="land_use" class="form-control">
+                    <option value="">انتخاب کنید...</option>
+                    <option value="مسکونی">مسکونی</option>
+                    <option value="تجاری">تجاری</option>
+                    <option value="کشاورزی">کشاورزی</option>
+                    <option value="صنعتی">صنعتی</option>
+                    <option value="خالی">خالی</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>مساحت (متر مربع)</label>
+                <input type="number" step="0.01" name="area" class="form-control" placeholder="مثال: 250.5">
+            </div>
+
+            <div class="form-group">
+                <label>نام مالک</label>
+                <input type="text" name="owner_name" class="form-control" placeholder="مثال: علی محمدی">
+            </div>
+
+            <div class="form-group">
+                <label>آدرس</label>
+                <textarea name="address" rows="2" class="form-control" placeholder="آدرس کامل قطعه"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>توضیحات</label>
+                <textarea name="description" rows="3" class="form-control" placeholder="توضیحات اضافی"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>عکس</label>
+                <input type="file" name="photo" class="form-control" accept="image/*">
+                <small class="help-text">فرمت‌های مجاز: jpg, jpeg, png</small>
+            </div>
+
+            <button type="submit" class="btn-submit" id="submitBtn">✅ ثبت اطلاعات و ارسال به کارشناس</button>
+        </form>
+    </div>
+
+    <div class="features-list">
+        <h3>📋 قطعات ثبت شده توسط من</h3>
+        {% for feature in user_features %}
+        <div class="feature-item">
+            <div><strong>شناسه:</strong> {{ feature.feature_id|slice:":8" }}...</div>
+            <div><strong>مختصات:</strong>
+                {% if feature.latitude and feature.longitude %}
+                    {{ feature.latitude|floatformat:6 }}, {{ feature.longitude|floatformat:6 }}
+                {% else %}
+                    ثبت نشده
+                {% endif %}
+            </div>
+            <div><strong>وضعیت:</strong>
+                <span class="status-badge status-{{ feature.status }}">
+                    {{ feature.get_status_display }}
+                </span>
+            </div>
+            <div><small>{{ feature.recorded_at|date:"Y/m/d H:i" }}</small></div>
+        </div>
+        {% empty %}
+        <p style="color: #9ca3af; text-align: center; padding: 20px;">هیچ قطعه‌ای ثبت نشده است.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+function getLocation() {
+    const btn = document.querySelector('.location-btn');
+
+    if (navigator.geolocation) {
+        btn.innerHTML = '⏳ در حال دریافت موقعیت...';
+        btn.disabled = true;
+
+        navigator.geolocation.getCurrentPosition(showPosition, showError, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+        });
+    } else {
+        alert("مرورگر شما موقعیت یابی را پشتیبانی نمی‌کند.");
+    }
+}
+
+function showPosition(position) {
+    const lat = position.coords.latitude;
+    const lng = position.coords.longitude;
+
+    document.getElementById('latitude').value = lat;
+    document.getElementById('longitude').value = lng;
+    document.getElementById('coordinatesDisplay').innerHTML = `✅ موقعیت ثبت شد: عرض ${lat.toFixed(6)} | طول ${lng.toFixed(6)}`;
+    document.getElementById('coordinatesDisplay').style.background = '#d1fae5';
+    document.getElementById('coordinatesDisplay').style.color = '#065f46';
+
+    const btn = document.querySelector('.location-btn');
+    btn.innerHTML = '📍 دریافت موقعیت فعلی';
+    btn.disabled = false;
+}
+
+function showError(error) {
+    let errorMessage = "";
+    switch(error.code) {
+        case error.PERMISSION_DENIED:
+            errorMessage = "دسترسی به موقعیت مکانی رد شد.";
+            break;
+        case error.POSITION_UNAVAILABLE:
+            errorMessage = "اطلاعات موقعیت در دسترس نیست.";
+            break;
+        case error.TIMEOUT:
+            errorMessage = "زمان درخواست موقعیت به پایان رسید.";
+            break;
+        default:
+            errorMessage = "خطای ناشناخته در دریافت موقعیت.";
+    }
+    alert("⚠️ " + errorMessage);
+
+    const btn = document.querySelector('.location-btn');
+    btn.innerHTML = '📍 دریافت موقعیت فعلی';
+    btn.disabled = false;
+}
+
+document.getElementById('featureForm').addEventListener('submit', function(e) {
+    const latitude = document.getElementById('latitude').value;
+    const longitude = document.getElementById('longitude').value;
+    const project = document.querySelector('select[name="project"]').value;
+
+    if (!project) {
+        e.preventDefault();
+        alert("⚠️ لطفاً یک پروژه را انتخاب کنید.");
+        return false;
+    }
+
+    if (!latitude || !longitude) {
+        e.preventDefault();
+        alert("⚠️ لطفاً موقعیت مکانی را با کلیک روی دکمه 'دریافت موقعیت فعلی' مشخص کنید.");
+        return false;
+    }
+
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.innerHTML = '⏳ در حال ثبت اطلاعات...';
+    submitBtn.disabled = true;
+});
+</script>
+{% endblock %}
